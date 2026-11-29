@@ -1,0 +1,26 @@
+@startuml context-policy-cache
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+!theme C4Language_russian from https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/themes
+
+title Контекстная диаграмма кэша проверок полиса "Здоровье+"
+
+System(оркестратор, "Оркестратор записи и оплаты", "Проверка полиса до брони слота")
+System(кэш_проверок, "Кэш проверок полиса", "Только ответ «полис валиден», TTL 60 с")
+System(1с_полисы, "1С: Полисы", "HTTP-шлюз")
+
+Rel(оркестратор, кэш_проверок, "Прочитать результат проверки", "протокол не задан")
+Rel(оркестратор, 1с_полисы, "Проверка полиса при промахе (синхронно)", "HTTP")
+Rel(оркестратор, кэш_проверок, "Сохранить успешную проверку", "протокол не задан")
+
+SHOW_FLOATING_LEGEND()
+
+note as N1
+  Горизонт: шаг проверки полиса в саге записи (ADR 0009).
+  В кэш пишется только успешный ответ «полис валиден», TTL 60 с (ADR 0013).
+  Промах идёт в 1С по HTTP. Circuit breaker на этом вызове (ADR 0012):
+  в состоянии open промах в 1С не уходит, попадание в кэш отдаётся.
+  Вне диаграммы: веб-портал → 1С (as-is, 02-context.puml) кэш не перехватывает.
+  Диаграмма MVP (Task2/context-to-be.puml) не меняется (ADR 0008).
+end note
+
+@enduml
