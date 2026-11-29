@@ -1,0 +1,236 @@
+openapi: 3.2.0
+info:
+  title: Список записей пациента
+  version: "1.0.0"
+  description: >
+    Фрагмент мобильного API «Здоровье+»: получение пациентом списка своих записей.
+    Версия API — сегмент пути /api/v1. Поле version — версия этого документа.
+paths:
+  /api/v1/appointments:
+    get:
+      operationId: listAppointments
+      summary: Список записей пациента
+      description: >
+        Записи пациента, которого идентифицирует JWT.
+        Параметр status обязателен.
+        Порядок элементов фиксирован: startsAt по возрастанию.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: true
+          description: Статус записей в выборке.
+          schema:
+            type: string
+            enum: [upcoming, completed, cancelled]
+          example: upcoming
+        - name: limit
+          in: query
+          required: false
+          description: Размер страницы. Если параметр не передан, применяется default.
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          description: Смещение от начала выборки. Если параметр не передан, применяется default.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Страница записей пациента в запрошенном status.
+          headers:
+            limit:
+              description: Размер страницы, с которым собран этот ответ.
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+              example: 20
+            offset:
+              description: Смещение, с которым собран этот ответ.
+              required: true
+              schema:
+                type: integer
+                minimum: 0
+              example: 0
+            count:
+              description: >
+                Число записей этого пациента в запрошенном status.
+                Это полный размер выборки, а не длина массива в теле.
+              required: true
+              schema:
+                type: integer
+                minimum: 0
+              example: 2
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appointment"
+              examples:
+                paidAndDms:
+                  summary: Платная консультация и запись по ДМС
+                  description: >
+                    Обе записи upcoming, startsAt по возрастанию.
+                    В этой выборке страница совпала со всем списком, поэтому count равен числу элементов.
+                  value:
+                    - id: 11111111-1111-4111-8111-111111111111
+                      status: upcoming
+                      startsAt: "2026-04-02T09:00:00+03:00"
+                      endsAt: "2026-04-02T09:30:00+03:00"
+                      service: consultation
+                      doctor:
+                        id: doc-1
+                        fullName: Пример врача
+                        specialty: терапевт
+                      clinic:
+                        id: clinic-1
+                        name: Пример клиники
+                        city: Москва
+                      coverage: paid
+                      payment:
+                        id: payment-1001
+                        status: paid
+                    - id: 22222222-2222-4222-8222-222222222222
+                      status: upcoming
+                      startsAt: "2026-04-03T11:00:00+03:00"
+                      endsAt: "2026-04-03T11:20:00+03:00"
+                      service: diagnostics
+                      doctor:
+                        id: doc-2
+                        fullName: Пример врача
+                        specialty: рентгенология
+                      clinic:
+                        id: clinic-2
+                        name: Пример клиники
+                        city: Санкт-Петербург
+                      coverage: dms
+                      payment: null
+        "401":
+          description: Вызов без действительного JWT.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                status: 401
+                code: unauthorized
+                message: Требуется аутентификация
+        "500":
+          description: Список записей собрать не удалось.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                status: 500
+                code: internal_error
+                message: Не удалось получить список записей
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Заголовок Authorization, схема Bearer, токен JWT.
+        Список строится по владельцу токена: идентификатора пациента в запросе нет.
+  schemas:
+    Appointment:
+      type: object
+      required: [id, status, startsAt, endsAt, service, doctor, clinic, coverage, payment]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [upcoming, completed, cancelled]
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        service:
+          type: string
+          enum: [consultation, diagnostics, surgery]
+          description: consultation — консультация, diagnostics — диагностика, surgery — операция.
+        doctor:
+          type: object
+          required: [id, fullName, specialty]
+          properties:
+            id:
+              type: string
+            fullName:
+              type: string
+            specialty:
+              type: string
+              description: Специальность строкой, закрытого справочника в материалах нет.
+        clinic:
+          type: object
+          required: [id, name, city]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            city:
+              type: string
+              enum: [Москва, Санкт-Петербург, Екатеринбург, Новосибирск]
+              description: Город подразделения сети.
+        coverage:
+          type: string
+          enum: [dms, paid]
+          description: dms — услуга по ДМС, paid — платная услуга.
+        payment:
+          description: >
+            Обязательное поле. null при coverage=dms, объект при coverage=paid.
+            id — тот paymentID, по которому в SD-002 ищут бронь.
+          type: ["object", "null"]
+          required: [id, status]
+          properties:
+            id:
+              type: string
+              description: Тот paymentID, по которому в SD-002 ищут бронь.
+            status:
+              type: string
+              enum: [paid, refund_pending, refunded]
+      allOf:
+        - if:
+            properties:
+              coverage:
+                const: dms
+            required: [coverage]
+          then:
+            properties:
+              payment:
+                type: "null"
+        - if:
+            properties:
+              coverage:
+                const: paid
+            required: [coverage]
+          then:
+            properties:
+              payment:
+                type: object
+                required: [id, status]
+    Error:
+      type: object
+      required: [status, code, message]
+      properties:
+        status:
+          type: integer
+          description: HTTP-код этого ответа.
+        code:
+          type: string
+        message:
+          type: string
