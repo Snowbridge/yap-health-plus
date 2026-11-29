@@ -1,0 +1,41 @@
+@startuml sequence-booking
+title Успешный сценарий\n«Запись к врачу с оплатой и резервированием сдачи анализов»
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign center
+
+actor "Пациент" as Patient
+participant "Мобильное\nприложение" as App
+participant "API Gateway" as GW
+participant "Оркестратор\nзаписи и оплаты" as Orch
+participant "1С: Полисы" as Policy
+participant "Расписание" as Sch
+participant "Платёжный шлюз" as Pay
+participant "LIS" as LIS
+
+Patient -> App : Запись с оплатой\nи резервом сдачи анализов
+App -> GW : Запрос операции,\nключ одной попытки\nHTTPS
+GW -> Orch : Запрос операции,\nключ передан\nпротокол не задан
+Orch -> Orch : Ключ новый,\nэкземпляр сценария создан
+Orch -> Policy : Проверка полиса\nHTTP
+Policy --> Orch : Проверка успешна
+Orch -> Sch : Бронь слота врача\nсинхронный REST
+Sch --> Orch : Слот забронирован
+Orch -> Pay : Оплата консультации\nсинхронный REST
+Pay --> Orch : Оплата проведена
+Orch -> LIS : Резерв времени забора\nпротокол не задан
+LIS --> Orch : Резерв создан
+Orch --> GW : Сценарий завершён
+GW --> App : Сценарий завершён
+App --> Patient : Запись подтверждена
+
+note over Policy, LIS
+  Успешный проход: четыре шага без сбоя.
+  Компенсации на этой диаграмме не показаны.
+  Протокол Gateway → Оркестратор (ADR 0003)
+  и протокол резерва LIS в источниках не заданы.
+end note
+
+@enduml
