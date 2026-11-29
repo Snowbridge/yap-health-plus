@@ -1,0 +1,61 @@
+@startuml data-flow
+title Поток данных результата анализа\nот готовности в LIS до появления в приложении
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 30
+
+rectangle "LIS\nрезультат готов" as LIS
+rectangle "Коннектор\nJava, замена Perl" as CONN
+queue "Очередь результатов\nотдельный RabbitMQ" as Q
+rectangle "Потребитель\nзапись в CRM" as CONS
+database "CRM" as CRM
+
+rectangle "API Gateway" as GW
+rectangle "Мобильное приложение" as APP
+actor "Пациент" as P
+
+LIS -down-> CONN : готовность\nформат не назначен
+CONN -down-> Q : публикация\nдо ack брокера
+Q -down-> CONS : повтор, пока нет ack\nпосле фиксации в CRM
+CONS -down-> CRM : идемпотентная запись
+
+GW -up-> CRM : чтение\nREST
+APP -up-> GW : запрос результата\nHTTPS
+P -up-> APP : открывает результат
+
+note right of LIS
+  Старт: результат уже готов в LIS.
+  Приём с оборудования по FTP
+  (INT-002, SD-005) на схему не вынесен.
+end note
+
+note right of Q
+  Отдельный брокер.
+  Очередь из INT-011 не отождествляется
+  с этим RabbitMQ.
+  Брокер системы «Уведомления»
+  и пуш в поток не входят.
+end note
+
+note right of CRM
+  Пробелы:
+  место хранения намерения до ack брокера;
+  ключ идемпотентности;
+  пороги повторов и отсечения;
+  число экземпляров.
+  Формат полезной нагрузки не назначен
+  (C4: JSON; INT-008: XML-файлы).
+end note
+
+note bottom of P
+  Цели финала «меньше 1 с для 99% запросов»
+  и доступность 99.95% относятся к чтению
+  приложение → API Gateway → CRM.
+  Запрос пациента LIS не вызывает.
+end note
+
+@enduml
