@@ -1,0 +1,32 @@
+@startuml auth-sequence
+title Вход пациента\nи вызов мобильного API с JWT
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+skinparam sequenceMessageAlign center
+
+actor "Пациент" as Patient
+participant "Мобильное\nприложение" as App
+participant "Сервис\nаутентификации" as Auth
+participant "API Gateway" as GW
+
+Patient -> App : Вход
+App -> App : code_verifier,\ncode_challenge S256
+App -> Auth : Authorization code + PKCE\ncode_challenge\nHTTPS
+Patient -> Auth : Учётные данные\nхранилище не задано
+Auth --> App : Код авторизации\nHTTPS
+App -> Auth : Код + code_verifier\nHTTPS
+Auth --> App : Access token JWT RS256,\nrefresh token\nсрок жизни не задан
+App -> GW : Вызов API,\nAuthorization: Bearer\nHTTPS
+GW -> GW : Подпись RS256\nоткрытым ключом сервиса\nспособ публикации ключа не задан
+GW --> App : Ответ вызова
+
+note over Auth, GW
+  Издатель — сервис аутентификации (ADR 0016).
+  Claim: sub, iss, aud, exp. URL издателя не назначен.
+  Сессия веб-портала не используется (SD-007).
+  На диаграмме MVP этого сервиса нет (ADR 0008).
+end note
+
+@enduml
